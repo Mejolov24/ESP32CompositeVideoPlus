@@ -50,15 +50,16 @@ void setup(){
     esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "compositeCorePerformanceLock", &powerManagementLock);
     esp_pm_lock_acquire(powerManagementLock);
 
-    scanout_buffer.init(resolution, subsampling);
-    has_fr_buffer = frame_buffer.init(resolution, subsampling);
+    scanout_buffer.init(resolution, subsampling,Memory_t::INTERNAL);
+    Memory_t frame_buffer_result = frame_buffer.init(resolution, subsampling, Memory_t::SPIRAM);
+    if(frame_buffer_result != Memory_t::ALL_FAILED){has_fr_buffer = true;}
 
     if(has_fr_buffer){graphics.set_buffer(frame_buffer);}
     else{graphics.set_buffer(scanout_buffer);} // we dont have enough Memory, draw directly.
     CompositeVideoBlitter::setup_video(scanout_buffer);
 
     graphics.setFont(font);
-    graphics.setTextColor(Color::fromRGB(255,255,255));
+    graphics.setTextColor(CompositeColor::fromRGB(255,255,255));
     graphics.setCursor(graphics.xres / 2, graphics.yres / 2);
     audio.begin(26, 8000, 0, 100000);
     // i dont recommend pin 26 since its next to the video pin and generates noise
@@ -73,18 +74,4 @@ void loop()
     CompositeVideoBlitter::video_sync();
     if(has_fr_buffer){scanout_buffer.pushFromBuffer(frame_buffer);}
     
-    while (audio.available() < 1024) {
-    int16_t sine_chunk[512];
-
-    for (int i = 0; i < 512; i++) {
-        sine_chunk[i] = (int16_t)(32767.0f * sinf(phase));
-        phase += 2.0f * M_PI * 440 / 8000;
-        
-        if (phase >= 2.0f * M_PI) {
-            phase -= 2.0f * M_PI;
-        }
-    }
-
-    audio.fill_buffer(sine_chunk, 512);
-    }
 }
