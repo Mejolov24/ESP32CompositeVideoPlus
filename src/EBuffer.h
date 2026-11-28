@@ -72,6 +72,7 @@ class EBuffer{
             break;
         case MemoryStorage_t::PREFER_INTERNAL:
             buffer = (uint8_t*)heap_caps_malloc(buffer_size,MALLOC_CAP_INTERNAL | memory_raw_caps);
+            memory_storage = MemoryStorage_t::INTERNAL; 
             if(!buffer){
                 buffer = (uint8_t*)heap_caps_malloc(buffer_size,MALLOC_CAP_SPIRAM | memory_raw_caps);
                 memory_storage = MemoryStorage_t::SPIRAM; 
@@ -80,6 +81,7 @@ class EBuffer{
             break;
         case MemoryStorage_t::PREFER_SPIRAM:
             buffer = (uint8_t*)heap_caps_malloc(buffer_size,MALLOC_CAP_SPIRAM | memory_raw_caps);
+            memory_storage = MemoryStorage_t::SPIRAM; 
             if(!buffer){
                 buffer = (uint8_t*)heap_caps_malloc(buffer_size,MALLOC_CAP_INTERNAL | memory_raw_caps);
                 memory_storage = MemoryStorage_t::INTERNAL; 

@@ -1,3 +1,5 @@
+#ifndef COMPOSITE_GRAPHICS_H
+    #define COMPOSITE_GRAPHICS_H
 #include "CompositeVideo.h"
 #include "Font.h"
 
@@ -269,3 +271,4 @@ void fillRectGradient(int x, int y, int w, int h,
 	}
 }
 };
+#endif

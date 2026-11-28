@@ -3,6 +3,7 @@
 #include <CompositeGraphics.h>
 #include <CompositeColor.h>
 #include <AudioPWM.h>
+#include <BufferHelper.h>
 #include "esp_pm.h"
 
 #include "font6x8.h"
@@ -12,10 +13,11 @@ AudioPWM audio;
 CompositeVideoBuffer scanout_buffer; // where we push
 CompositeVideoBuffer frame_buffer; // where we render
 
-VideoResolution_t resolution = VideoResolution_t::VIDEO_RES_NTSC_256x240P;
+VideoResolution_t resolution = VideoResolution_t::VIDEO_RES_NTSC_336x240P;
 SubSampling_t subsampling = SubSampling_t::SUBSAMPLING_422; // recommended, saves memory and looks almost identical
 
 CompositeGraphics graphics;
+BufferHelper buffers;
 
 void test_rainbow()
 {
@@ -42,41 +44,18 @@ void test_rainbow()
 }
 
 
-float phase = 0.0;
-MemoryResult_t frame_buffer_result;
-CompositeVideoBuffer* buffers[2] = {&scanout_buffer, &frame_buffer};
-bool current_buffer = 0;
-
 void setup_video(){
     scanout_buffer.init(resolution, subsampling,MemoryStorage_t::INTERNAL); //create scanout buffer, must be on internal or it will lag (depends on the RAM speed, but its recommended to keep it this way)
-
-    frame_buffer_result = frame_buffer.init(resolution, subsampling, MemoryStorage_t::INTERNAL);// create frame buffer, can be internal, but spi ram is better
-    Serial.println("Result : ");
-    Serial.print(static_cast<uint8_t>(frame_buffer_result));
-
-    /*
-    if(has_fr_buffer){graphics.set_buffer(frame_buffer);}
-    else{graphics.set_buffer(scanout_buffer);} // we dont have enough Memory, draw directly.
-    */
+    frame_buffer.init(resolution, subsampling, MemoryStorage_t::PREFER_INTERNAL);// create frame buffer, can be internal, but spi ram is better
     
-
     CompositeVideoBlitter::setup_video(scanout_buffer);
+    graphics.set_buffer(frame_buffer);
+
+    buffers.setup(scanout_buffer, frame_buffer, graphics);
+    // if frame buffer is not needed, set the graphics buffer to the scanout buffer, and dont use the BufferHelper class.
+
 }
 
-void SwapAndPush(){
-    if(frame_buffer_result != MemoryResult_t::FAILED){
-        if(frame_buffer_result == MemoryResult_t::SUCCESFUL){
-            CompositeVideoBlitter::set_buffer(*buffers[current_buffer]); // enough memory for two internal buffers
-            current_buffer= !current_buffer;
-            graphics.set_buffer(*buffers[current_buffer]);
-        }
-        else{
-            scanout_buffer.copyFromBuffer(*buffers[current_buffer]); // copy from SPIRAM
-            current_buffer= !current_buffer;
-            graphics.set_buffer(*buffers[current_buffer]);
-        }
-    }
-}
 
 void setup(){
     Serial.begin(115200);
@@ -88,14 +67,17 @@ void setup(){
 
     graphics.setFont(font);
     graphics.setTextColor(CompositeColor::fromRGB(255,255,255));
-    graphics.set_buffer(*buffers[current_buffer]);
+    
 	
 }
 
 void loop()
 {
     CompositeVideoBlitter::VBlank();
-    test_rainbow();
-    SwapAndPush();
+
+    graphics.clear(CompositeColor::fromRGB(0,0,255));
+    buffers.AutoSP(); // swap buffers or copy them, based on memory
+    graphics.clear(CompositeColor::fromRGB(255,0,0));
+    buffers.AutoSP();
     
 }

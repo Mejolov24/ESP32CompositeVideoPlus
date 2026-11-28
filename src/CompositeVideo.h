@@ -120,7 +120,6 @@ class CompositeVideoBuffer{
                 buffer.SetDestructorEnabled(false);
                 MemoryResult_t buffer_result = buffer.init(line_bytes, memory_storage, MemoryType_t::BIT_SIZE_8);
                 lines[y] = buffer.buffer;
-                memset(lines[y], 0, line_bytes); // zero-out memory
 
                 if (buffer_result != MemoryResult_t::SUCCESFUL){// could not allocate in desired storage, or not at all?
                     success = false;
@@ -133,7 +132,10 @@ class CompositeVideoBuffer{
                         break;
                     }
                 }
-                else{success = true;}
+                else{
+                    memset(lines[y], 0, line_bytes); // zero-out memory
+                    success = true;
+                }
             }
         }
         if(total_attempts >= 2){// failed all attempts, no buffers
@@ -143,7 +145,7 @@ class CompositeVideoBuffer{
             memory_storage = MemoryStorage_t::NONE;
             return MemoryResult_t::FAILED;
         }
-        return (is_specific and total_attempts != 0) ? MemoryResult_t::NOT_PREFERRED : MemoryResult_t::SUCCESFUL ;
+        return (is_specific and total_attempts != 0) ? MemoryResult_t::NOT_PREFERRED : MemoryResult_t::SUCCESFUL;
     }
 
 
