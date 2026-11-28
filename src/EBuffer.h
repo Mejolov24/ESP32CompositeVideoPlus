@@ -45,12 +45,16 @@ constexpr uint32_t toEspCaps(MemoryType_t type)
 }
 
 class EBuffer{
+    private:
+    bool destructor_enabled = true;
     public:
     MemoryStorage_t memory_storage = MemoryStorage_t::NONE;
     MemoryType_t memory_type = MemoryType_t::MEMORY_DEFAULT;
     uint16_t* buffer16 = nullptr;
     uint8_t* buffer = nullptr;
     uint32_t buffer_size = 0;
+
+    void SetDestructorEnabled(bool enabled){destructor_enabled = enabled;}
     
     MemoryResult_t init(uint32_t size, MemoryStorage_t storage, MemoryType_t type){
         buffer_size = size;
@@ -95,7 +99,7 @@ class EBuffer{
         heap_caps_free(buffer);
         memory_storage = MemoryStorage_t::NONE;
     }
-    ~EBuffer(){deinit();}
+    ~EBuffer(){if(destructor_enabled){deinit();}}
     
 };
 

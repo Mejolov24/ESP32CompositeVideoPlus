@@ -8,6 +8,7 @@
 #include "font6x8.h"
 #include <Cube.hpp>
 #include <output.h>
+#include <EBuffer.h>
 
 #include "esp_heap_caps.h"
 #include "esp_system.h"
@@ -347,11 +348,11 @@ const char* chip_model_name(esp_chip_model_t model) {
     }
 }
 
-const char* ram_name(Memory_t ram) {
+const char* ram_name(MemoryStorage_t ram) {
     switch (ram) {
-        case Memory_t::SPIRAM : return "(DRAM) ";
-        case Memory_t::INTERNAL : return "(SRAM) ";
-        case Memory_t::NONE : return "(Disabled) ";
+        case MemoryStorage_t::SPIRAM : return "(DRAM) ";
+        case MemoryStorage_t::INTERNAL : return "(SRAM) ";
+        case MemoryStorage_t::NONE : return "(Disabled) ";
         default:            return "(Unknown) ";
     }
 }
@@ -402,11 +403,14 @@ void RAM_INFO(){
     graphics.setCursor(xres/2 - 16, 16);
     graphics.print("RAM INFO");
     graphics.setCursor(16, 32);
+    /* gotta fix this later
     print_tab_data("VRAM 0 (Scanout) ", ram_name(scanout_buffer.memory_type), scanout_buffer.total_buffer_size / 1024, " KB");
     print_tab_data("VRAM 1 (Buffering) ", ram_name(frame_buffer.memory_type), frame_buffer.total_buffer_size / 1024, " KB");
-    print_tab_data("VRAM 3D 0 (FRAME) ", ram_name(scene_buffer.frame_memory_type), scene_buffer.frame_buffer_size / 1024, " KB");
-    print_tab_data("VRAM 3D 1 (Z) ", ram_name(scene_buffer.z_memory_type), scene_buffer.z_buffer_size / 1024, " KB");
-}
+    print_tab_data("VRAM 3D 0 (FRAME) ", ram_name(scene_buffer.frame_buffer.memory_type), scene_buffer.frame_buffer.buffer_size / 1024, " KB");
+    print_tab_data("VRAM 3D 1 (Z) ", ram_name(scene_buffer.frame_buffer.memory_type), scene_buffer.z_buffer.buffer_size / 1024, " KB");
+*/
+
+    }
 
 #define GRID_SIZE 32
 
@@ -577,7 +581,7 @@ void setup(){
 
     resolution_set(resolution);
     // setup Jet
-    scene_buffer.init(256,240,Memory_t::PREFER_INTERNAL,Memory_t::PREFER_INTERNAL);
+    scene_buffer.init(256,240,MemoryStorage_t::PREFER_SPIRAM,MemoryStorage_t::PREFER_SPIRAM);
     scene = jet.create_scene(scene_buffer);
     Cube::init(*scene);
     ArduinoloopTaskHandle = xTaskGetCurrentTaskHandle();

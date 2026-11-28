@@ -39,6 +39,7 @@
 #include "driver/gpio.h"
 #include "driver/i2s.h"
 #include "CompositeColor.h"
+#include "EBuffer.h"
 
 enum class SubSampling_t{
     SUBSAMPLING_444, // Full color res
@@ -82,92 +83,71 @@ constexpr VideoMode_t _video_modes[] = {
     { VideoResolution_t::VIDEO_RES_PAL_384x288P, 384, 288, true  },
 };
 
-enum class Memory_t{
-    INTERNAL,
-    SPIRAM,
-    PREFER_INTERNAL,
-    PREFER_SPIRAM,
-
-    ZBUFFER_FAILED,
-    FRAMEBUFFER_FAILED,
-    ALL_FAILED,
-    SUCCESFUL
-};
-
 class CompositeVideoBuffer{
     private:
-
-    uint8_t* allocate_line_buffer(uint32_t line_bytes, Memory_t requested, Memory_t& actual) {
-        uint8_t* buffer = nullptr;
-        switch (requested) {
-            case Memory_t::INTERNAL:
-                buffer = (uint8_t*)heap_caps_malloc(line_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-                actual = Memory_t::INTERNAL;
-                break;
-            case Memory_t::SPIRAM:
-                buffer = (uint8_t*)heap_caps_malloc(line_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                actual = Memory_t::SPIRAM;
-                break;
-            case Memory_t::PREFER_INTERNAL:
-                buffer = (uint8_t*)heap_caps_malloc(line_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-                if (buffer) {
-                    actual = Memory_t::INTERNAL;
-                } else {
-                    buffer = (uint8_t*)heap_caps_malloc(line_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                    actual = Memory_t::SPIRAM;
-                }
-                break;
-            case Memory_t::PREFER_SPIRAM:
-                buffer = (uint8_t*)heap_caps_malloc(line_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-                if (buffer) {
-                    actual = Memory_t::SPIRAM;
-                } else {
-                    buffer = (uint8_t*)heap_caps_malloc(line_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-                    actual = Memory_t::INTERNAL;
-                }
-                break;
-
-            default:
-                break;
-        }
-        return buffer;
-    }
-
     VideoMode_t video_mode;
 
     public:
     uint8_t** lines = nullptr;
-    Memory_t memory_type = Memory_t::ALL_FAILED;
+    MemoryStorage_t memory_storage = MemoryStorage_t::NONE;
     uint32_t total_buffer_size = 0;
 
-    Memory_t init(VideoResolution_t resolution, SubSampling_t subsampling, Memory_t memory_type) {
+    MemoryResult_t init(VideoResolution_t resolution, SubSampling_t subsampling, MemoryStorage_t target_memory_storage) {
+        bool is_specific = false;
+        bool success = false;
+        uint8_t total_attempts = 0; // if tried a second time with a differnt buffer storage, stop and dont try again.
+        switch (target_memory_storage){ // normalize storage type
+            case MemoryStorage_t::PREFER_INTERNAL: memory_storage = MemoryStorage_t::INTERNAL; break;
+            case MemoryStorage_t::PREFER_SPIRAM: memory_storage = MemoryStorage_t::SPIRAM; break;
+            default: memory_storage = target_memory_storage; is_specific = true; break;
+        }
+
         video_mode = _video_modes[static_cast<uint8_t>(resolution)];
         uint32_t line_bytes = video_mode.width * SUBSAMPLING_BYTES(subsampling);
         total_buffer_size = video_mode.height * video_mode.width * sizeof(uint8_t*);
         video_mode.color_mode = subsampling;
 
-        // Pointer array always stays in internal RAM
-        lines = (uint8_t**)heap_caps_malloc(video_mode.height * sizeof(uint8_t*), MALLOC_CAP_INTERNAL);
+        lines = (uint8_t**)heap_caps_malloc(video_mode.height * sizeof(uint8_t*), MALLOC_CAP_INTERNAL);// Pointer array always stays in internal RAM
         if (!lines) {
-            memory_type = Memory_t::ALL_FAILED;
-            return Memory_t::ALL_FAILED;
+            memory_storage = MemoryStorage_t::NONE;
+            return MemoryResult_t::NONE;
         }
 
-        for (uint32_t y = 0; y < video_mode.height; y++) {
-            lines[y] = allocate_line_buffer(line_bytes, memory_type, memory_type);
-            if (!lines[y]) {
-                for (uint32_t x = 0; x < y; x++) heap_caps_free(lines[x]);
-                heap_caps_free(lines);
-                lines = nullptr;
-                memory_type = Memory_t::ALL_FAILED;
-                return Memory_t::ALL_FAILED;
+        while(total_attempts < 2 and !success){
+
+            for (uint32_t y = 0; y < video_mode.height; y++) {// all buffers should be on the same memory storage
+                EBuffer buffer;
+                buffer.SetDestructorEnabled(false);
+                MemoryResult_t buffer_result = buffer.init(line_bytes, memory_storage, MemoryType_t::BIT_SIZE_8);
+                lines[y] = buffer.buffer;
+                memset(lines[y], 0, line_bytes); // zero-out memory
+
+                if (buffer_result != MemoryResult_t::SUCCESFUL){// could not allocate in desired storage, or not at all?
+                    success = false;
+                    for (uint32_t x = 0; x < y; x++) heap_caps_free(lines[x]); // free old buffers
+                    if(is_specific){total_attempts = 2; break;} // dont try again
+                    else{ // try again
+                        memory_storage = (memory_storage == MemoryStorage_t::INTERNAL)
+                        ? MemoryStorage_t::SPIRAM : MemoryStorage_t::INTERNAL; // swap memory storage type
+                        total_attempts++;
+                        break;
+                    }
+                }
+                else{success = true;}
             }
         }
-        return memory_type;
+        if(total_attempts >= 2){// failed all attempts, no buffers
+            
+            heap_caps_free(lines);
+            lines = nullptr;
+            memory_storage = MemoryStorage_t::NONE;
+            return MemoryResult_t::FAILED;
+        }
+        return (is_specific and total_attempts != 0) ? MemoryResult_t::NOT_PREFERRED : MemoryResult_t::SUCCESFUL ;
     }
 
 
-    void pushFromBuffer(CompositeVideoBuffer& buffer){
+    void copyFromBuffer(CompositeVideoBuffer& buffer){
         VideoMode_t source_mode = buffer.getVideoMode();
 
         uint32_t source_bytes = source_mode.width * SUBSAMPLING_BYTES(source_mode.color_mode);
@@ -455,6 +435,16 @@ void setup_video(CompositeVideoBuffer& render_buffer){
 
 	frame_clear(CompositeColor());
 	video_init_hw(_video_mode.line_width, _samples_per_cc);
+}
+
+void set_buffer(CompositeVideoBuffer& render_buffer){ // must be the same video type
+    VideoMode_t mode = render_buffer.getVideoMode();
+    if(mode.width != _video_mode.width){return;}
+    if(mode.is_pal != _video_mode.is_pal){return;}
+    if(mode.color_mode != _video_mode.color_mode){return;}
+
+    _video_mode = mode;
+    frame_buffer = &render_buffer;
 }
 
 #define BEGIN_TIMING()
@@ -753,7 +743,7 @@ void IRAM_ATTR blanking(uint16_t* line, bool vbl)
 // Wait for blanking before starting drawing
 // avoids tearing in our unsynchonized world
 #ifdef ESP_PLATFORM
-    void video_sync()
+    void VBlank()
     {
       if (!frame_buffer->lines)
         return;
