@@ -18,6 +18,7 @@ class BufferHelper{
         _scanout_buffer = &scanout_buffer;
         _frame_buffer = &frame_buffer;
         _graphics = &graphics;
+        _current_buffer = 1; // set frame buffer as current buffer
         _buffers[0] = _scanout_buffer;
         _buffers[1] = _frame_buffer;
     }
@@ -34,7 +35,7 @@ class BufferHelper{
     }
 
     void AutoSP(){ // auto Swap or Push based on memory storage type
-        if(_frame_buffer->memory_storage == MemoryStorage_t::INTERNAL){Swap();} // no push needed, just swaping buffers is enough, cycles saved.
+        if(GetCurrent().memory_storage == MemoryStorage_t::INTERNAL){Swap();} // no push needed, just swaping buffers is enough, cycles saved.
         else{Push();} // push, SPIRAM is too slow for scanout buffer.
     }
 };

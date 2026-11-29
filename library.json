@@ -1,0 +1,23 @@
+{
+  "name": "ESP32 Composite Video Plus",
+  "version": "2.0.0",
+  "description": "Full color YUV Analog Video library for the Classic ESP32 (DAC Needed)",
+  "keywords": "Video, Analog, Graphics",
+  "repository":
+  {
+    "type": "git",
+    "url": "https://github.com/Mejolov24/ESP32CompositeVideoPlus.git"
+  },
+  "authors":
+  [
+    {
+      "name": "Guillermo Beckers",
+      "email": "beckers.rival@gmail.com",
+      "maintainer": true
+    }
+  ],
+  "license": "ISC",
+  "homepage": "https://github.com/Mejolov24/ESP32CompositeVideoPlus",
+  "frameworks": "Arduino",
+  "platforms": "espressif32"
+}

@@ -69,6 +69,9 @@ static constexpr CompositeColor fromRGBFast565(uint16_t rgb){
 
 };
 
+#if RGB_LUT
+
+
 constexpr std::array<CompositeColor, 65536> makeRGB565LUT()
 {
 	std::array<CompositeColor, 65536> lut{};
@@ -80,6 +83,7 @@ constexpr std::array<CompositeColor, 65536> makeRGB565LUT()
 }
 
 inline constexpr auto rgb565_lut = makeRGB565LUT();
+#endif
 
 #endif
 

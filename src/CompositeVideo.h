@@ -18,11 +18,12 @@
 /**
  * Change log:
  *
- * Oct 2026 - Original code from https://github.com/rossumur/esp_8_bit
- *            Modified by Marcio Teixeira to extract Analog color generaation
- *            and make it compatible with Bitluni's code
+ * Nov 2026 - Original code from https://github.com/marciot/ESP32CompositeColorVideo
+ *            Modified by Mejolov24/Guillermo Beckers to extract Analog color generaation
+ *            and expand the color rangue
  * 
  */
+
 #ifndef ANALOG_VIDEO_H
     #define ANALOG_VIDEO_H
 
@@ -40,6 +41,16 @@
 #include "driver/i2s.h"
 #include "CompositeColor.h"
 #include "EBuffer.h"
+
+#ifndef DAC_CLAMP
+    #define DAC_CLAMP 1
+#endif
+// dac clamp can be disabled for a *small* performance boost
+#if DAC_CLAMP
+  #define DAC_OUT(expr) clamp_dac(expr)
+#else
+  #define DAC_OUT(expr) (expr)
+#endif
 
 enum class SubSampling_t{
     SUBSAMPLING_444, // Full color res
@@ -89,6 +100,7 @@ class CompositeVideoBuffer{
 
     public:
     uint8_t** lines = nullptr;
+    uint32_t line_bytes = 0;
     MemoryStorage_t memory_storage = MemoryStorage_t::NONE;
     uint32_t total_buffer_size = 0;
 
@@ -103,7 +115,7 @@ class CompositeVideoBuffer{
         }
 
         video_mode = _video_modes[static_cast<uint8_t>(resolution)];
-        uint32_t line_bytes = video_mode.width * SUBSAMPLING_BYTES(subsampling);
+        line_bytes = video_mode.width * SUBSAMPLING_BYTES(subsampling);
         total_buffer_size = video_mode.height * video_mode.width * sizeof(uint8_t*);
         video_mode.color_mode = subsampling;
 
@@ -149,15 +161,16 @@ class CompositeVideoBuffer{
     }
 
 
-    void copyFromBuffer(CompositeVideoBuffer& buffer){
-        VideoMode_t source_mode = buffer.getVideoMode();
+    void copyFromBuffer(CompositeVideoBuffer& buffer) {
+        if (video_mode.width != buffer.video_mode.width ||
+            video_mode.height != buffer.video_mode.height ||
+            video_mode.color_mode != buffer.video_mode.color_mode)
+            return;
 
-        uint32_t source_bytes = source_mode.width * SUBSAMPLING_BYTES(source_mode.color_mode);
-        uint32_t current_bytes = source_mode.width * SUBSAMPLING_BYTES(video_mode.color_mode);
-        if (source_bytes != current_bytes) return;
+        const uint32_t bytes = line_bytes;
 
-        for (uint32_t y = 0; y < source_mode.height; y++){
-            memcpy(lines[y], buffer.lines[y], source_bytes);
+        for (uint32_t y = 0; y < video_mode.height; y++) {
+            memcpy(lines[y], buffer.lines[y], bytes);
         }
     }
 
@@ -211,12 +224,11 @@ inline void set_pixel(uint16_t x, uint16_t y, CompositeColor color)
         break;
     }
     case SubSampling_t::SUBSAMPLING_422:{
-		uint16_t evenX = x & ~1;
-		size_t block_index = evenX * 2;
+        const uint32_t index = (x & ~1u) << 1;
 
-		line[block_index + (x & 1)] = color.y;
-		line[block_index + 2] = color.u;
-		line[block_index + 3] = color.v;
+		line[index + (x & 1)] = color.y;
+		line[index + 2] = color.u;
+		line[index + 3] = color.v;
         break;
     }
     case SubSampling_t::SUBSAMPLING_400:
@@ -628,10 +640,10 @@ void perf(){};
                 int16_t u_val = uv_lut[(u0 + u1) / 2];
                 int16_t v_val = uv_lut[(v0 + v1) / 2];
 
-                dst[0] = clamp_dac(y_lut[y0] - u_val);
-                dst[1] = clamp_dac(y_lut[y0] + v_val);
-                dst[2] = clamp_dac(y_lut[y1] + u_val);
-                dst[3] = clamp_dac(y_lut[y1] - v_val);
+                dst[0] = DAC_OUT(y_lut[y0] - u_val);
+                dst[1] = DAC_OUT(y_lut[y0] + v_val);
+                dst[2] = DAC_OUT(y_lut[y1] + u_val);
+                dst[3] = DAC_OUT(y_lut[y1] - v_val);
 
                 dst += 4;
                 src += 6;
@@ -645,10 +657,10 @@ void perf(){};
                 uint8_t v = src[3];
                 int16_t u_val = uv_lut[u];
                 int16_t v_val = uv_lut[v];
-                dst[0] = clamp_dac(y_lut[y0] - u_val);
-                dst[1] = clamp_dac(y_lut[y0] + v_val);
-                dst[2] = clamp_dac(y_lut[y1] + u_val);
-                dst[3] = clamp_dac(y_lut[y1] - v_val);
+                dst[0] = DAC_OUT(y_lut[y0] - u_val);
+                dst[1] = DAC_OUT(y_lut[y0] + v_val);
+                dst[2] = DAC_OUT(y_lut[y1] + u_val);
+                dst[3] = DAC_OUT(y_lut[y1] - v_val);
 
                 dst += 4;
                 src += 4;

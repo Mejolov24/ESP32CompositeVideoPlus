@@ -17,6 +17,7 @@ class CompositeGraphics
     
     CompositeColor frontColor;
     CompositeColor backColor;
+    VideoMode_t video_mode;
     bool hasBackColor = 0;
     Font<CompositeGraphics> *font = nullptr;
     CompositeVideoBuffer* frame_buffer = nullptr;
@@ -25,7 +26,7 @@ class CompositeGraphics
 
 
     void set_buffer(CompositeVideoBuffer& render_buffer){
-        VideoMode_t video_mode = render_buffer.getVideoMode();
+        video_mode = render_buffer.getVideoMode();
         subsampling_mode = video_mode.color_mode;
         xres = video_mode.width;
         yres = video_mode.height;
@@ -86,10 +87,100 @@ class CompositeGraphics
         print(&temp[i + 1],transparent_bg);
     }
 
-    inline void clear(CompositeColor clearColor = CompositeColor{0, 128, 128})
+void drawRGB565(int x, int y, const uint16_t* image,
+                uint16_t width, uint16_t height)
 {
-	CompositeVideoBlitter::frame_clear(clearColor);
+    if (!image || !frame_buffer) return;
 
+    // Clip against screen boundaries.
+    int srcX = 0;
+    int srcY = 0;
+
+    if (x < 0) {
+        srcX = -x;
+        x = 0;
+    }
+
+    if (y < 0) {
+        srcY = -y;
+        y = 0;
+    }
+
+    int drawW = width - srcX;
+    int drawH = height - srcY;
+
+    if (x + drawW > xres) drawW = xres - x;
+    if (y + drawH > yres) drawH = yres - y;
+
+    if (drawW <= 0 || drawH <= 0) return;
+
+    for (int j = 0; j < drawH; j++) {
+        const uint16_t* src = image + (srcY + j) * width + srcX;
+
+        for (int i = 0; i < drawW; i++) {
+            dotFast(
+                x + i,
+                y + j,
+                CompositeColor::fromRGBFast565(src[i])
+            );
+        }
+    }
+}
+
+inline void clear(CompositeColor color = CompositeColor{0, 128, 128})
+{
+    for (uint32_t y = 0; y < yres; y++) {
+        uint8_t* line = frame_buffer->lines[y];
+
+        switch (video_mode.color_mode)
+        {
+            case SubSampling_t::SUBSAMPLING_422:
+            {
+                // [Y, Y, U, V]
+                // Matches your double_dot422() layout.
+                uint32_t pattern =
+                    (uint32_t)color.y |
+                    ((uint32_t)color.y << 8) |
+                    ((uint32_t)color.u << 16) |
+                    ((uint32_t)color.v << 24);
+
+                uint32_t* dst = (uint32_t*)line;
+
+                for (uint32_t i = 0; i < xres / 2; i++)
+                    dst[i] = pattern;
+
+                break;
+            }
+
+            case SubSampling_t::SUBSAMPLING_444:
+            {
+                // [Y, U, V]
+                uint32_t pattern =
+                    (uint32_t)color.y |
+                    ((uint32_t)color.u << 8) |
+                    ((uint32_t)color.v << 16);
+
+                uint32_t i = 0;
+
+                for (; i + 3 <= xres * 3; i += 3) {
+                    line[i]     = color.y;
+                    line[i + 1] = color.u;
+                    line[i + 2] = color.v;
+                }
+
+                break;
+            }
+
+            case SubSampling_t::SUBSAMPLING_400:
+            {
+                memset(line, color.y, xres);
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
 }
 
     inline void dotFast(int x, int y, CompositeColor color)
