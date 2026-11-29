@@ -21,7 +21,8 @@ This repository is a fork of Marciot's [ESP32CompositeVideoColor](https://github
 
 # Documentation
 ## Minimal example
-```
+
+```cpp
 #include <Arduino.h>
 #include <CompositeVideo.h>
 #include <CompositeGraphics.h>
@@ -52,7 +53,8 @@ void loop()
 
 ## CompositeVideoBlitter namespace
 The name space is in charge of generating the analog video signal.
-```
+
+```cpp
 enum class VideoResolution_t{
     VIDEO_RES_NTSC_256x240P,
     VIDEO_RES_NTSC_320x240P,
@@ -73,9 +75,9 @@ void VBlank();
 ```
 
 ## CompositeGraphics class
-```
-//Im just going to explain the main functions, there are other ones that are self explanatory (Line, clear, Rect, etc.)
 
+```cpp
+//Im just going to explain the main functions, there are other ones that are self explanatory (Line, clear, Rect, etc.)
 void set_buffer(CompositeVideoBuffer& render_buffer);
 // Sets the current buffer, does not clear it
 void setFont(Font<CompositeGraphics> &font);
@@ -87,17 +89,17 @@ void drawRGB565(int x, int y, const uint16_t* image, uint16_t width, uint16_t he
 clear(CompositeColor color = CompositeColor{0, 128, 128})
 ```
 ## CompositeColor class
-```
+```cpp
 //Defined as uint8_t Y, U, V;
 
 // Default constructor (Black)
 constexpr CompositeColor() : y(0), u(128), v(128) {}
 
 // Direct YUV constructor
-    constexpr CompositeColor(uint32_t raw)
-	: y((raw >> 16) & 0xFF),
-	  u((raw >> 8) & 0xFF),
-	  v(raw & 0xFF) {}
+constexpr CompositeColor(uint32_t raw)
+: y((raw >> 16) & 0xFF),
+u((raw >> 8) & 0xFF),
+v(raw & 0xFF) {}
 
 static constexpr CompositeColor fromRGB(uint8_t r, uint8_t g, uint8_t b);
 static constexpr CompositeColor fromRGBFast(uint8_t r, uint8_t g, uint8_t b); // Fast aproximation
@@ -109,13 +111,13 @@ inline constexpr auto rgb565_lut = makeRGB565LUT();
 ```
 
 ## AudioPWM class
-```
+```cpp
 void begin(uint8_t pin, int sample_rate = 16000, uint8_t channel = 0, uint32_t pwm_freq = 62500);
 uint32_t available(); // Remaining samples to be read
 void set_buffer(const BUFFER_TYPE* buffer, uint32_t size);
 ```
 ## Buffer Helper class
-```
+```cpp
 void setup(CompositeVideoBuffer& scanout_buffer, CompositeVideoBuffer& frame_buffer, CompositeGraphics& graphics);
 
 void Swap(); //Swap buffers, without pushing or clearing its contents, ping pong buffering.
@@ -125,7 +127,7 @@ void AutoSP(); // If both buffers are in Internal ram, Swap(), else Push().
 
 ## EBuffer class
 Library for allocating memory buffers, with fallbacks to other memory storages (Internal or SPIRAM).
-```
+```cpp
 enum class MemoryStorage_t{
     INTERNAL,
     SPIRAM,
